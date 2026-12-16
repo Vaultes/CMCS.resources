@@ -62,3 +62,7 @@ Each feed should have a top-level folder. These folders contain the feed-specifi
     |__ comparison
     |__ ...
     
+
+## Ownership
+
+Copyright © 2026 Vaultes, LLC. All rights reserved. This repository and all code in it are proprietary to Vaultes, LLC. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
