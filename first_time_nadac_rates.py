@@ -21,9 +21,10 @@ USAGE
         its path. File names with spaces work on both macOS and Windows.
 
     It then asks you to name the output file. Press Enter to accept the
-    suggested name: the production export's name advanced by one calendar
-    month (e.g. "nadac_first_time_07232026.csv" becomes
-    "nadac_first_time_08232026.csv"), saved in the production file's folder.
+    suggested name: the production export's naming convention with today's
+    date (e.g. "nadac_first_time_07232026.csv" becomes
+    "nadac_first_time_12222026.csv" when run on December 22, 2026), saved
+    in the production file's folder.
 
     Optional overrides:
 
@@ -34,7 +35,6 @@ USAGE
 """
 
 import argparse
-import calendar
 import numbers
 import pathlib
 import re
@@ -517,17 +517,18 @@ def load_new_excel(path: pathlib.Path, prod_columns) -> "pd.DataFrame":
 # ---------------------------------------------------------------------------
 # Output naming
 # ---------------------------------------------------------------------------
-def add_one_month(moment: datetime) -> datetime:
-    year = moment.year + (1 if moment.month == 12 else 0)
-    month = 1 if moment.month == 12 else moment.month + 1
-    day = min(moment.day, calendar.monthrange(year, month)[1])
-    return moment.replace(year=year, month=month, day=day)
+def same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return False
 
 
-def suggest_output_path(prod_path: pathlib.Path, start_time: datetime):
+def suggest_output_path(prod_path: pathlib.Path, run_date: datetime):
     """
-    Advances the date in the production file's name by one calendar month,
-    keeping the same naming convention and folder. Returns (path, matched).
+    Replaces the date in the production file's name with the date the script
+    is run, keeping the same naming convention, date format, and folder.
+    Returns (path, matched).
     """
     stem = re.sub(r"\s*\(\d+\)$", "", prod_path.stem)  # drop " (1)" browser suffixes
     for match in re.finditer(r"(?<!\d)\d{8}(?!\d)", stem):
@@ -539,18 +540,15 @@ def suggest_output_path(prod_path: pathlib.Path, start_time: datetime):
                 continue
             if not 2000 <= moment.year <= 2100:
                 continue
-            new_token = add_one_month(moment).strftime(fmt)
-            new_stem = stem[:match.start()] + new_token + stem[match.end():]
-            return prod_path.with_name(new_stem + ".csv"), True
-    fallback = f"{OUTPUT_FILENAME_PREFIX}{start_time.strftime('%m%d%Y')}.csv"
+            new_stem = stem[:match.start()] + run_date.strftime(fmt) + stem[match.end():]
+            suggested = prod_path.with_name(new_stem + ".csv")
+            if same_file(suggested, prod_path):
+                # The production file was already named with today's date, so
+                # add a suffix to avoid overwriting it.
+                suggested = prod_path.with_name(new_stem + "_updated.csv")
+            return suggested, True
+    fallback = f"{OUTPUT_FILENAME_PREFIX}{run_date.strftime('%m%d%Y')}.csv"
     return prod_path.parent / fallback, False
-
-
-def same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
-    try:
-        return a.resolve() == b.resolve()
-    except OSError:
-        return False
 
 
 def choose_output_path(cli_output, input_path, prod_path, start_time) -> pathlib.Path:
@@ -572,9 +570,9 @@ def choose_output_path(cli_output, input_path, prod_path, start_time) -> pathlib
     PROMPTED = True
     if not matched:
         print("\nNote: Could not find a date in the production file's name, so the "
-              "default name uses today's date instead.")
+              "default name uses the standard prefix with today's date.")
     while True:
-        print("\nType a name for the output file, or press Enter to accept:")
+        print("\nType a name for the output file, or press Enter to accept today's file name:")
         print(f"    {suggested.name}")
         print(f"(Saved in: {suggested.parent})")
         raw = clean_path_text(input("> "))
@@ -614,7 +612,7 @@ def parse_args():
                              "will be prompted, with the auto-detected file offered as the default.")
     parser.add_argument("-o", "--output", nargs="+", default=None,
                         help="Output CSV filename or path. If omitted, you will be prompted, with "
-                             "the production file's name advanced one month as the default.")
+                             "the production file's naming convention and today's date as the default.")
     parser.add_argument("-x", "--xsv", nargs="+", default=None,
                         help=f"Path to {XSV_NAME}, if it's not already on your PATH")
     return parser.parse_args()
